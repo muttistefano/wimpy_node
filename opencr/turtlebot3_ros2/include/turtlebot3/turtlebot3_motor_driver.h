@@ -31,7 +31,6 @@ enum MortorLocation{
 
 enum VelocityType{
   LINEAR_X = 0,
-  LINEAR_Y,
   ANGULAR,
   TYPE_NUM_MAX
 };
@@ -59,7 +58,7 @@ class Turtlebot3MotorDriver
   bool write_velocity(int32_t fleft_value, int32_t fright_value, int32_t rleft_value, int32_t rright_value);
   bool write_profile_acceleration(uint32_t fleft_value, uint32_t fright_value, uint32_t rleft_value, uint32_t rright_value);
 
-  bool control_motors(const float wheel_separation,const float wheel_radius, float linear_value_x,float linear_value_y, float angular_value);
+  bool control_motors(const float wheel_separation,const float wheel_radius, float linear_value_x, float angular_value);
 
   Dynamixel2Arduino& getDxl();
   

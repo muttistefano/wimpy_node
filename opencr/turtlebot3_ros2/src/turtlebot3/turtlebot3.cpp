@@ -24,19 +24,13 @@ typedef struct TB3ModelInfo{
   uint32_t model_info;
   float wheel_radius;
   float wheel_separation;
-  float turning_radius;
-  float robot_radius;
-  bool has_manipulator;
 } TB3ModelInfo;
 
 static const TB3ModelInfo burger_info = {
   "Burger",
   1,
-  0.076,
-  0.495,
-  0.080,
-  0.105,
-  false,
+  0.070,
+  0.495
 };
 
 
@@ -50,10 +44,8 @@ static const TB3ModelInfo* p_tb3_model_info;
 static float max_linear_velocity, min_linear_velocity;
 static float max_angular_velocity, min_angular_velocity;
 
-static float goal_velocity[VelocityType::TYPE_NUM_MAX]                = {0.0, 0.0, 0.0};
-static float goal_velocity_from_cmd[MortorLocation::MOTOR_NUM_MAX]    = {0.0, 0.0, 0.0, 0.0};
-static float goal_velocity_from_rc100[MortorLocation::MOTOR_NUM_MAX]  = {0.0, 0.0, 0.0, 0.0};
-static float goal_velocity_from_button[MortorLocation::MOTOR_NUM_MAX] = {0.0, 0.0, 0.0, 0.0};
+static float goal_velocity[VelocityType::TYPE_NUM_MAX]              = {0.0, 0.0};
+static float goal_velocity_from_cmd[VelocityType::TYPE_NUM_MAX ]    = {0.0, 0.0};
 
 static void update_goal_velocity_from_3values(void);
 static bool get_connection_state_with_motors();
@@ -70,11 +62,6 @@ static Turtlebot3Sensor sensors;
 * Declaration for diagnosis
 *******************************************************************************/
 static Turtlebot3Diagnosis diagnosis;
-
-/*******************************************************************************
-* Declaration for controllers
-*******************************************************************************/
-static Turtlebot3Controller controllers;
 
 /*******************************************************************************
 * Declaration for DYNAMIXEL Slave Function
@@ -96,7 +83,6 @@ static void update_times(uint32_t interval_ms);
 static void update_gpios(uint32_t interval_ms);
 static void update_motor_status(uint32_t interval_ms);
 static void update_battery_status(uint32_t interval_ms);
-static void update_analog_sensors(uint32_t interval_ms);
 
 
 DYNAMIXEL::USBSerialPortHandler port_dxl_slave(SERIAL_DXL_SLAVE);
@@ -229,13 +215,12 @@ void TurtleBot3Core::begin()
 {
   uint16_t model_motor_rpm;
 
-
   p_tb3_model_info = &burger_info;
   model_motor_rpm = 61;
 
   max_linear_velocity = p_tb3_model_info->wheel_radius*2*PI*model_motor_rpm/60;
   min_linear_velocity = -max_linear_velocity;
-  max_angular_velocity = max_linear_velocity/p_tb3_model_info->turning_radius;
+  max_angular_velocity = max_linear_velocity;//TODO
   min_angular_velocity = -max_angular_velocity;
 
   bool ret; (void)ret;
@@ -253,9 +238,6 @@ void TurtleBot3Core::begin()
   // Init diagnosis
   ret = diagnosis.init();
   DEBUG_PRINTLN(ret==true?"Diagnosis setup completed.":"Diagnosis setup failed.");
-  // Setting for ROBOTIS RC100 remote controller and cmd_vel
-  ret = controllers.init(max_linear_velocity, max_angular_velocity);
-  DEBUG_PRINTLN(ret==true?"RC100 Controller setup completed.":"RC100 Controller setup failed.");
 
   DEBUG_PRINT("Dynamixel2Arduino Item Max : ");
   DEBUG_PRINTLN(CONTROL_ITEM_MAX);
@@ -399,14 +381,8 @@ void TurtleBot3Core::run()
   /* For sensing and run buzzer */
   // Update the IMU unit
   sensors.updateIMU();
-  // Update sonar data
-  // TODO: sensors.updateSonar(t);
-  // Run buzzer if there is still melody to play.
-  // sensors.onMelody();
 
-  /* For getting command from rc100 */
-  // Receive data from RC100 
-  controllers.getRCdata(goal_velocity_from_rc100);
+  sensors.onMelody();
 
   /* For processing DYNAMIXEL slave function */
   // Update control table of OpenCR to communicate with ROS2 node
@@ -415,7 +391,6 @@ void TurtleBot3Core::run()
   update_gpios(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
   update_motor_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
   update_battery_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
-  update_analog_sensors(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
   // update_joint_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
 
   // Packet processing with ROS2 Node.
@@ -430,7 +405,10 @@ void TurtleBot3Core::run()
     }
     update_goal_velocity_from_3values();
     if(get_connection_state_with_motors() == true){
-      motor_driver.control_motors(p_tb3_model_info->wheel_separation,p_tb3_model_info->robot_radius, goal_velocity[VelocityType::LINEAR_X], goal_velocity[VelocityType::LINEAR_Y], goal_velocity[VelocityType::ANGULAR]);
+      motor_driver.control_motors(p_tb3_model_info->wheel_separation,
+                                  p_tb3_model_info->wheel_radius,
+                                  goal_velocity[VelocityType::LINEAR_X],
+                                  goal_velocity[VelocityType::ANGULAR]);
     }
   }  
 }
@@ -442,9 +420,8 @@ void TurtleBot3Core::run()
 *******************************************************************************/
 void update_goal_velocity_from_3values(void)
 {
-  goal_velocity[VelocityType::LINEAR_X]  = goal_velocity_from_button[VelocityType::LINEAR_X]  + goal_velocity_from_cmd[VelocityType::LINEAR_X]  + goal_velocity_from_rc100[VelocityType::LINEAR_X];
-  goal_velocity[VelocityType::LINEAR_Y]  = goal_velocity_from_button[VelocityType::LINEAR_Y]  + goal_velocity_from_cmd[VelocityType::LINEAR_Y]  + goal_velocity_from_rc100[VelocityType::LINEAR_Y];
-  goal_velocity[VelocityType::ANGULAR]   = goal_velocity_from_button[VelocityType::ANGULAR] + goal_velocity_from_cmd[VelocityType::ANGULAR] + goal_velocity_from_rc100[VelocityType::ANGULAR];
+  goal_velocity[VelocityType::LINEAR_X]  = goal_velocity_from_cmd[VelocityType::LINEAR_X];
+  goal_velocity[VelocityType::ANGULAR]   = goal_velocity_from_cmd[VelocityType::ANGULAR]   ;
 
 }
 
@@ -483,9 +460,6 @@ void update_gpios(uint32_t interval_ms)
 
     control_items.push_button[0] = digitalRead(BDPIN_PUSH_SW_1);
     control_items.push_button[1] = digitalRead(BDPIN_PUSH_SW_2);
-
-    control_items.bumper[0] = sensors.getBumper1State();
-    control_items.bumper[1] = sensors.getBumper2State();
   }  
 }
 
@@ -504,19 +478,6 @@ void update_battery_status(uint32_t interval_ms)
       bat_percent = map_float(bat_voltage, 3.5*3, 4.1*3, 0.0, 100.0);
       control_items.bat_percent_x100 = (uint32_t)(bat_percent*100);
     }
-  }
-}
-
-void update_analog_sensors(uint32_t interval_ms)
-{
-  static uint32_t pre_time = 0;
-
-  if(millis() - pre_time >= interval_ms){
-    pre_time = millis();
-
-    control_items.illumination = (uint16_t)sensors.getIlluminationData();
-    control_items.ir_sensor = (uint32_t)sensors.getIRsensorData();
-    control_items.sornar = (float)sensors.getSonarData();
   }
 }
 
@@ -610,19 +571,10 @@ static void dxl_slave_write_callback_func(uint16_t item_addr, uint8_t &dxl_err_c
       goal_velocity_from_cmd[VelocityType::LINEAR_X] = constrain((float)(control_items.cmd_vel_linear[0]*0.01f), min_linear_velocity, max_linear_velocity);
       break;
 
-    case ADDR_CMD_VEL_LINEAR_Y:
-      goal_velocity_from_cmd[VelocityType::LINEAR_Y] = constrain((float)(control_items.cmd_vel_linear[1]*0.01f), min_linear_velocity, max_linear_velocity);
-      break;
-
     case ADDR_CMD_VEL_ANGULAR_Z:
       goal_velocity_from_cmd[VelocityType::ANGULAR] = constrain((float)(control_items.cmd_vel_angular[2]*0.01f), min_angular_velocity, max_angular_velocity);
       break;            
 
-    case ADDR_PROFILE_ACC_FL:
-    case ADDR_PROFILE_ACC_FR:
-      if(get_connection_state_with_motors() == true)
-        motor_driver.write_profile_acceleration(control_items.profile_acceleration[MortorLocation::FL], control_items.profile_acceleration[MortorLocation::FR],control_items.profile_acceleration[MortorLocation::RL], control_items.profile_acceleration[MortorLocation::RR]);
-      break;
   }
 }
 
@@ -700,62 +652,4 @@ static void set_connection_state_with_joints(bool is_connected)
   is_connected_joints = is_connected;
 }
 
-/*******************************************************************************
-* Function definition to test motors using the built-in buttons of OpenCR.
-*******************************************************************************/
-const float TICK2RAD = 0.001533981; // 0.087890625[deg] * 3.14159265359 / 180 = 0.001533981f
-const float TEST_DISTANCE = 0.300; // meter
-const float TEST_RADIAN = 3.14; // 180 degree
 
-void test_motors_with_buttons(uint8_t buttons)
-{
-  static bool move[2] = {false, false};
-  static int32_t saved_tick[2] = {0, 0};
-  static double diff_encoder = 0.0;
-
-  int32_t current_tick[2] = {0, 0};
-
-  if(get_connection_state_with_motors() == true){
-    motor_driver.read_present_position(current_tick[MortorLocation::FL], current_tick[MortorLocation::FR],current_tick[MortorLocation::RL], current_tick[MortorLocation::RR]);
-  }
-
-  if (buttons & (1<<0))  
-  {
-    move[VelocityType::LINEAR_X] = true;
-    saved_tick[MortorLocation::FR] = current_tick[MortorLocation::FR];
-
-    diff_encoder = TEST_DISTANCE / (0.207 / 4096); // (Circumference of Wheel) / (The number of tick per revolution)
-  }
-  else if (buttons & (1<<1))
-  {
-    move[VelocityType::ANGULAR] = true;
-    saved_tick[MortorLocation::FR] = current_tick[MortorLocation::FR];
-
-    diff_encoder = (TEST_RADIAN * p_tb3_model_info->turning_radius) / (0.207 / 4096);
-  }
-
-  if (move[VelocityType::LINEAR_X])
-  {    
-    if (abs(saved_tick[MortorLocation::FR] - current_tick[MortorLocation::FR]) <= diff_encoder)
-    {
-      goal_velocity_from_button[VelocityType::LINEAR_X]  = 0.05;
-    }
-    else
-    {
-      goal_velocity_from_button[VelocityType::LINEAR_X]  = 0.0;
-      move[VelocityType::LINEAR_X] = false;
-    }
-  }
-  else if (move[VelocityType::ANGULAR])
-  {   
-    if (abs(saved_tick[MortorLocation::FR] - current_tick[MortorLocation::FR]) <= diff_encoder)
-    {
-      goal_velocity_from_button[VelocityType::ANGULAR]= -0.7;
-    }
-    else
-    {
-      goal_velocity_from_button[VelocityType::ANGULAR]  = 0.0;
-      move[VelocityType::ANGULAR] = false;
-    }
-  }
-}

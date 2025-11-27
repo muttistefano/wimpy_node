@@ -23,7 +23,9 @@ void setup()
 {
   // Begin TurtleBot3 core for support Burger.
   TurtleBot3Core::begin();
+
 }
+
 
 /*******************************************************************************
 * Loop function
@@ -31,5 +33,13 @@ void setup()
 void loop()
 {
   // Run TurtleBot3 core for communicating with ROS2 node, sensing several sensors and controlling actuators.
+
+
+  // Helper lambda to send a byte
+
+  // digitalWrite(67, HIGH);
+
+  // digitalWrite(67, HIGH);
   TurtleBot3Core::run();
+  
 }

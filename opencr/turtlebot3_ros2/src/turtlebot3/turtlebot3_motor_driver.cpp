@@ -19,7 +19,7 @@
 // Limit values (XM430-W210-T and XM430-W350-T)
 // MAX RPM is 77 when DXL is powered 12.0V
 // 77 / 0.229 (RPM) = 336.24454...
-const uint16_t LIMIT_X_MAX_VELOCITY = 150; 
+const uint16_t LIMIT_X_MAX_VELOCITY = 300; 
 const float VELOCITY_CONSTANT_VALUE = 41.7; 
 
 /* DYNAMIXEL Information for controlling motors and  */
@@ -239,7 +239,7 @@ bool Turtlebot3MotorDriver::write_profile_acceleration(uint32_t fleft_value, uin
   return ret;
 }
 
-bool Turtlebot3MotorDriver::control_motors(const float wheel_separation,const float wheel_radius, float linear_value_x,float linear_value_y, float angular_value)
+bool Turtlebot3MotorDriver::control_motors(const float wheel_separation,const float wheel_radius, float linear_value_x, float angular_value)
 {
   bool dxl_comm_result = false;
   
@@ -250,10 +250,10 @@ bool Turtlebot3MotorDriver::control_motors(const float wheel_separation,const fl
 
   float wheel_velocity[MortorLocation::MOTOR_NUM_MAX];
 
-  wheel_velocity[0] = (linear_value_x - linear_value_y - angular_value * angularLength) * invWheelRadius;
-  wheel_velocity[1] = -1 * (linear_value_x + linear_value_y + angular_value * angularLength) * invWheelRadius;
-  wheel_velocity[2] = -1 * (linear_value_x + linear_value_y - angular_value * angularLength) * invWheelRadius;
-  wheel_velocity[3] = (linear_value_x - linear_value_y + angular_value * angularLength) * invWheelRadius;
+  wheel_velocity[0] = (linear_value_x  - angular_value * angularLength) * invWheelRadius;
+  wheel_velocity[1] = -1 * (linear_value_x  + angular_value * angularLength) * invWheelRadius;
+  wheel_velocity[2] = -1 * (linear_value_x - angular_value * angularLength) * invWheelRadius;
+  wheel_velocity[3] = (linear_value_x + angular_value * angularLength) * invWheelRadius;
 
   wheel_velocity[0] = constrain(wheel_velocity[0] * VELOCITY_CONSTANT_VALUE, -LIMIT_X_MAX_VELOCITY, LIMIT_X_MAX_VELOCITY);
   wheel_velocity[1] = constrain(wheel_velocity[1] * VELOCITY_CONSTANT_VALUE, -LIMIT_X_MAX_VELOCITY, LIMIT_X_MAX_VELOCITY);

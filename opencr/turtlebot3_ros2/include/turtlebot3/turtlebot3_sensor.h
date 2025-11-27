@@ -19,8 +19,6 @@
 
 #include <IMU.h>
 
-#include "OLLO.h"
-
 #define ACCEL_FACTOR                      0.000598550415   // (ADC_Value / Scale) * 9.80665            => Range : +- 2[g]
                                                            //                                             Scale : +- 16384
 #define GYRO_FACTOR                       0.0010642        // (ADC_Value/Scale) * (pi/180)             => Range : +- 2000[deg/s]
@@ -71,30 +69,8 @@ class Turtlebot3Sensor
   void onMelody();
   void makeMelody(uint8_t index);  
 
-  // Bumper
-  void initBumper(void);
-  bool getBumper1State();
-  bool getBumper2State();
-  uint8_t checkPushBumper(void);
-
-  // Cliff sensor
-  void initIR(void);
-  float getIRsensorData(void);
-
-  // Sonar sensor
-  void initSonar(void);
-  void updateSonar(uint32_t t);
-  float getSonarData(void);
-
-  // Illumination sensor
-  float getIlluminationData(void);
-
-  // led pattern
-  void initLED(void);
-  void setLedPattern(double linear_vel, double angular_vel);
  private:
   cIMU imu_;
-  OLLO ollo_;
 
   LedPinArray led_pin_array_;
   SonarPin sonar_pin_;
