@@ -1,0 +1,2 @@
+Invoking command in '/tmp/wimpy_build/wimpy_node': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/stem/wimpy_node -DCMAKE_INSTALL_PREFIX=/tmp/wimpy_install/wimpy_node
+Invoked command in '/tmp/wimpy_build/wimpy_node' returned '1': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/stem/wimpy_node -DCMAKE_INSTALL_PREFIX=/tmp/wimpy_install/wimpy_node

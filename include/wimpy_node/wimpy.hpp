@@ -95,6 +95,7 @@ private:
   void heartbeat_timer(const std::chrono::milliseconds timeout);
 
   void cmd_vel_callback();
+  void configure_profile_acceleration();
   void parameter_event_callback();
 
   Wheels wheels_;
@@ -132,6 +133,8 @@ private:
   double posw_odom = 0.0;
 
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
+  rclcpp::TimerBase::SharedPtr cmd_vel_timeout_timer_;
+  rclcpp::Time last_cmd_vel_time_;
 
   rclcpp::AsyncParametersClient::SharedPtr priv_parameters_client_;
   rclcpp::Subscription<rcl_interfaces::msg::ParameterEvent>::SharedPtr parameter_event_sub_;

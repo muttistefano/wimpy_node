@@ -162,6 +162,7 @@ void Wimpy::run()
   heartbeat_timer(std::chrono::milliseconds(100));
   Odom(std::chrono::milliseconds(20));
   cmd_vel_callback();
+  configure_profile_acceleration();
 }
 
 void Wimpy::sync_timer_call(const std::chrono::milliseconds timeout)
@@ -224,12 +225,16 @@ void Wimpy::heartbeat_timer(const std::chrono::milliseconds timeout)
 
 void Wimpy::cmd_vel_callback()
 {
+  last_cmd_vel_time_ = this->now();
+
   auto qos = rclcpp::QoS(rclcpp::KeepLast(10));
   cmd_vel_sub_ = this->create_subscription<geometry_msgs::msg::Twist>(
     "cmd_vel",
     qos,
     [this](const geometry_msgs::msg::Twist::SharedPtr msg) -> void
     {
+      last_cmd_vel_time_ = this->now();
+
       std::string sdk_msg;
 
       union Data {
@@ -238,7 +243,7 @@ void Wimpy::cmd_vel_callback()
       } data;
 
       data.dword[0] = static_cast<int32_t>(msg->linear.x * 100);
-      data.dword[1] = static_cast<int32_t>(msg->linear.y * 100);
+      data.dword[1] = 0;  // linear.y unused in skid-steer
       data.dword[2] = 0;
       data.dword[3] = 0;
       data.dword[4] = 0;
@@ -259,6 +264,66 @@ void Wimpy::cmd_vel_callback()
         "lin_vel: %f ang_vel: %f msg : %s", msg->linear.x, msg->angular.z, sdk_msg.c_str());
     }
   );
+
+  // Safety: stop robot if no cmd_vel received for 500ms
+  cmd_vel_timeout_timer_ = this->create_wall_timer(
+    std::chrono::milliseconds(200),
+    [this]() -> void
+    {
+      if ((this->now() - last_cmd_vel_time_).seconds() > 0.5) {
+        std::string sdk_msg;
+
+        union Data {
+          int32_t dword[6];
+          uint8_t byte[4 * 6];
+        } data;
+        memset(&data, 0, sizeof(data));
+
+        uint16_t start_addr = extern_control_table.cmd_velocity_linear_x.addr;
+        uint16_t addr_length =
+          (extern_control_table.cmd_velocity_angular_z.addr -
+           extern_control_table.cmd_velocity_linear_x.addr) +
+          extern_control_table.cmd_velocity_angular_z.length;
+
+        dxl_sdk_wrapper_->set_data_to_device(start_addr, addr_length, &data.byte[0], &sdk_msg);
+      }
+    }
+  );
+}
+
+void Wimpy::configure_profile_acceleration()
+{
+  uint32_t accel_value = static_cast<uint32_t>(
+    motors_.profile_acceleration * motors_.profile_acceleration_constant);
+
+  if (accel_value == 0) {
+    RCLCPP_INFO(this->get_logger(), "Profile acceleration disabled (value=0)");
+    return;
+  }
+
+  std::string sdk_msg;
+
+  union Data {
+    uint32_t dword[4];
+    uint8_t byte[16];
+  } data;
+
+  data.dword[0] = accel_value;
+  data.dword[1] = accel_value;
+  data.dword[2] = accel_value;
+  data.dword[3] = accel_value;
+
+  uint16_t start_addr = extern_control_table.profile_acceleration_fleft.addr;
+  uint16_t addr_length =
+    (extern_control_table.profile_acceleration_rright.addr -
+     extern_control_table.profile_acceleration_fleft.addr) +
+    extern_control_table.profile_acceleration_rright.length;
+
+  dxl_sdk_wrapper_->set_data_to_device(start_addr, addr_length, &data.byte[0], &sdk_msg);
+
+  RCLCPP_INFO(this->get_logger(),
+    "Profile acceleration set to %u (%.1f * %.3f)", accel_value,
+    motors_.profile_acceleration, motors_.profile_acceleration_constant);
 }
 
 void Wimpy::Odom(const std::chrono::milliseconds timeout)
@@ -292,9 +357,12 @@ void Wimpy::Odom(const std::chrono::milliseconds timeout)
       current_time = std::chrono::high_resolution_clock::now();
       double dt = std::chrono::duration_cast<std::chrono::nanoseconds>(current_time-last_time).count() / 1e9;
       {
-          this->velx_odom = (      velocity[0] + velocity[1] + velocity[2] + velocity[3] ) * (wheels_.radius * 0.25);
-          this->vely_odom = ( -1 * velocity[0] + velocity[1] + velocity[2] - velocity[3] ) * (wheels_.radius * 0.25);
-          this->velw_odom = ( -1 * velocity[0] + velocity[1] - velocity[2] + velocity[3] ) * (wheels_.radius / ( 4 * wheels_.lxy));
+          // Skid-steer (differential drive) odometry
+          double v_left  = (velocity[0] + velocity[2]) * 0.5;  // avg FL + RL
+          double v_right = (velocity[1] + velocity[3]) * 0.5;  // avg FR + RR
+          this->velx_odom = (v_left + v_right) * 0.5 * wheels_.radius;
+          this->vely_odom = 0.0;  // skid-steer cannot move laterally
+          this->velw_odom = (v_right - v_left) * wheels_.radius / wheels_.lxy;
       }
 
 
@@ -305,8 +373,8 @@ void Wimpy::Odom(const std::chrono::milliseconds timeout)
       this->last_time = this->current_time;
 
       message_odom.header.stamp =  this->get_clock()->now();
-      message_odom.child_frame_id  = "azrael/base_footprint";
-      message_odom.header.frame_id = "azrael/odom";
+      message_odom.child_frame_id  = "base_footprint";
+      message_odom.header.frame_id = "odom";
       tf2::Quaternion q;
       q.setRPY(0.0, 0.0, this->posw_odom);
 

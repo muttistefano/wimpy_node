@@ -40,7 +40,7 @@ void BatteryState::publish(
 
   msg->header.stamp = now;
 
-  msg->design_capacity = 20.0f;
+  msg->design_capacity = 10.0f;
 
   msg->voltage = 0.01f * dxl_sdk_wrapper->get_data_from_device<int32_t>(
     extern_control_table.battery_voltage.addr,

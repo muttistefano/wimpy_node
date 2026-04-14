@@ -1,0 +1,34 @@
+[0.005s] Invoking command in '/tmp/wimpy_build/wimpy_node': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/stem/wimpy_node -DCMAKE_INSTALL_PREFIX=/tmp/wimpy_install/wimpy_node
+[0.102s] -- The C compiler identification is GNU 13.3.0
+[0.174s] -- The CXX compiler identification is GNU 13.3.0
+[0.190s] -- Detecting C compiler ABI info
+[0.264s] -- Detecting C compiler ABI info - done
+[0.273s] -- Check for working C compiler: /usr/bin/cc - skipped
+[0.273s] -- Detecting C compile features
+[0.274s] -- Detecting C compile features - done
+[0.282s] -- Detecting CXX compiler ABI info
+[0.357s] -- Detecting CXX compiler ABI info - done
+[0.366s] -- Check for working CXX compiler: /usr/bin/c++ - skipped
+[0.367s] -- Detecting CXX compile features
+[0.367s] -- Detecting CXX compile features - done
+[0.372s] -- Found ament_cmake: 2.5.5 (/opt/ros/jazzy/share/ament_cmake/cmake)
+[0.488s] -- Found Python3: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+[0.599s] CMake Error at CMakeLists.txt:19 (find_package):
+[0.599s]   By not providing "Finddynamixel_sdk.cmake" in CMAKE_MODULE_PATH this
+[0.599s]   project has asked CMake to find a package configuration file provided by
+[0.599s]   "dynamixel_sdk", but CMake did not find one.
+[0.599s] 
+[0.599s]   Could not find a package configuration file provided by "dynamixel_sdk"
+[0.599s]   with any of the following names:
+[0.599s] 
+[0.599s]     dynamixel_sdkConfig.cmake
+[0.599s]     dynamixel_sdk-config.cmake
+[0.599s] 
+[0.599s]   Add the installation prefix of "dynamixel_sdk" to CMAKE_PREFIX_PATH or set
+[0.599s]   "dynamixel_sdk_DIR" to a directory containing one of the above files.  If
+[0.599s]   "dynamixel_sdk" provides a separate development package or SDK, be sure it
+[0.599s]   has been installed.
+[0.599s] 
+[0.599s] 
+[0.599s] -- Configuring incomplete, errors occurred!
+[0.603s] Invoked command in '/tmp/wimpy_build/wimpy_node' returned '1': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/stem/wimpy_node -DCMAKE_INSTALL_PREFIX=/tmp/wimpy_install/wimpy_node

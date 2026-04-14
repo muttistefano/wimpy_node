@@ -40,7 +40,7 @@ void Turtlebot3Diagnosis::showLedStatus(bool isConnected)
     digitalWrite(LED_WORKING_CHECK, !digitalRead(LED_WORKING_CHECK));
   }
 
-  if (getPowerInVoltage() < 11.1)
+  if (getPowerInVoltage() < 12.9)
   {
     setLedOn(LED_LOW_BATTERY);
   }
@@ -130,8 +130,8 @@ uint8_t Turtlebot3Diagnosis::updateVoltageCheck(bool check_setup)
   static uint32_t process_time[8] = {0,};
   static float    vol_value_tbl[10] = {0,};
 
-  float voltage_ref       = 11.0 + 0.0;
-  float voltage_ref_warn  = 11.0 + 0.0;
+  float voltage_ref       = 12.9;  // 12V lithium ~20% remaining
+  float voltage_ref_warn  = 12.7;  // 12V lithium ~0%, cut motor power
 
 
   if (startup == false)

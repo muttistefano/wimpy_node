@@ -23,10 +23,10 @@ const uint16_t LIMIT_X_MAX_VELOCITY = 300;
 const float VELOCITY_CONSTANT_VALUE = 41.7; 
 
 /* DYNAMIXEL Information for controlling motors and  */
-const uint8_t DXL_MOTOR_ID_FL = 1; // ID of left motor
-const uint8_t DXL_MOTOR_ID_FR = 2; // ID of right motor
-const uint8_t DXL_MOTOR_ID_RL = 3; // ID of right motor
-const uint8_t DXL_MOTOR_ID_RR = 4; // ID of right motor
+const uint8_t DXL_MOTOR_ID_FL = 1; // ID of front-left motor
+const uint8_t DXL_MOTOR_ID_FR = 2; // ID of front-right motor
+const uint8_t DXL_MOTOR_ID_RL = 3; // ID of rear-left motor
+const uint8_t DXL_MOTOR_ID_RR = 4; // ID of rear-right motor
 const float DXL_PORT_PROTOCOL_VERSION = 2.0; // Dynamixel protocol version 2.0
 const uint32_t DXL_PORT_BAUDRATE = 1000000; // baurd rate of Dynamixel
 const int OPENCR_DXL_DIR_PIN = 84; // Arduino pin number of DYNAMIXEL direction pin on OpenCR.
@@ -43,7 +43,8 @@ Turtlebot3MotorDriver::Turtlebot3MotorDriver()
   fr_wheel_id_(DXL_MOTOR_ID_FR),
   rl_wheel_id_(DXL_MOTOR_ID_RL),
   rr_wheel_id_(DXL_MOTOR_ID_RR),
-  torque_(false)
+  torque_(false),
+  current_limit_(900)
 {
 }
 
@@ -75,6 +76,23 @@ bool Turtlebot3MotorDriver::init(void)
   sync_read_param.xel[1].id = fr_wheel_id_;
   sync_read_param.xel[2].id = rl_wheel_id_;
   sync_read_param.xel[3].id = rr_wheel_id_;
+
+  // Torque must be OFF to write EEPROM registers
+  set_torque(false);
+
+  // Set Operating Mode to Velocity Control (addr 11, value 1)
+  sync_write_param.addr = 11;
+  sync_write_param.length = 1;
+  sync_write_param.xel[0].data[0] = 1;
+  sync_write_param.xel[1].data[0] = 1;
+  sync_write_param.xel[2].data[0] = 1;
+  sync_write_param.xel[3].data[0] = 1;
+  dxl.syncWrite(sync_write_param);
+
+  // Set Current Limit (addr 38, 2 bytes) to prevent overload shutdown
+  // XM430-W210: unit = 2.69mA, max = 1193 (3.21A)
+  // 900 = ~2.42A, safe for rough terrain skid steering
+  configure_current_limit(current_limit_);
 
   // Enable Dynamixel Torque
   set_torque(true);
@@ -265,4 +283,72 @@ bool Turtlebot3MotorDriver::control_motors(const float wheel_separation,const fl
     return false;
 
   return true;
+}
+
+bool Turtlebot3MotorDriver::configure_current_limit(uint16_t limit_value)
+{
+  current_limit_ = limit_value;
+
+  sync_write_param.addr = 38;  // Current Limit (EEPROM)
+  sync_write_param.length = 2;
+  memcpy(sync_write_param.xel[0].data, &limit_value, 2);
+  memcpy(sync_write_param.xel[1].data, &limit_value, 2);
+  memcpy(sync_write_param.xel[2].data, &limit_value, 2);
+  memcpy(sync_write_param.xel[3].data, &limit_value, 2);
+
+  return dxl.syncWrite(sync_write_param);
+}
+
+bool Turtlebot3MotorDriver::read_hardware_error_status(uint8_t &fl_err, uint8_t &fr_err, uint8_t &rl_err, uint8_t &rr_err)
+{
+  bool ret = false;
+
+  sync_read_param.addr = 70;  // Hardware Error Status
+  sync_read_param.length = 1;
+
+  if(dxl.syncRead(sync_read_param, read_result)){
+    fl_err = read_result.xel[0].data[0];
+    fr_err = read_result.xel[1].data[0];
+    rl_err = read_result.xel[2].data[0];
+    rr_err = read_result.xel[3].data[0];
+    hw_error_status_[0] = fl_err;
+    hw_error_status_[1] = fr_err;
+    hw_error_status_[2] = rl_err;
+    hw_error_status_[3] = rr_err;
+    ret = true;
+  }
+
+  return ret;
+}
+
+bool Turtlebot3MotorDriver::check_and_recover_motors()
+{
+  uint8_t fl_err, fr_err, rl_err, rr_err;
+  bool recovered = false;
+
+  if(!read_hardware_error_status(fl_err, fr_err, rl_err, rr_err)){
+    return false;
+  }
+
+  uint8_t errors[4] = {fl_err, fr_err, rl_err, rr_err};
+  uint8_t ids[4] = {fl_wheel_id_, fr_wheel_id_, rl_wheel_id_, rr_wheel_id_};
+
+  for(int i = 0; i < 4; i++){
+    if(errors[i] != 0){
+      // Reboot motor to clear hardware error
+      dxl.reboot(ids[i]);
+      delay(200);
+
+      // Re-configure current limit (reboot resets to factory default)
+      dxl.writeControlTableItem(ControlTableItem::CURRENT_LIMIT, ids[i], current_limit_);
+      delay(10);
+
+      // Re-enable torque
+      dxl.writeControlTableItem(TORQUE_ENABLE, ids[i], 1);
+
+      recovered = true;
+    }
+  }
+
+  return recovered;
 }

@@ -29,7 +29,7 @@ typedef struct TB3ModelInfo{
 static const TB3ModelInfo burger_info = {
   "Burger",
   1,
-  0.070,
+  0.076,
   0.495
 };
 
@@ -396,7 +396,33 @@ void TurtleBot3Core::run()
   // Packet processing with ROS2 Node.
   dxl_slave.processPacket();
 
-  /* For controlling DYNAMIXEL motors (Wheels) */  
+  /* Check for hardware errors and auto-recover */
+  static uint32_t pre_time_to_check_error = 0;
+  if (millis() - pre_time_to_check_error >= 500) {
+    pre_time_to_check_error = millis();
+    if(get_connection_state_with_motors() == true){
+      if(motor_driver.check_and_recover_motors()){
+        DEBUG_PRINTLN("Motor hardware error detected and recovered");
+      }
+    }
+  }
+
+  /* Try to reconnect motors if disconnected */
+  static uint32_t pre_time_to_reconnect = 0;
+  if(get_connection_state_with_motors() == false){
+    if(millis() - pre_time_to_reconnect >= 5000){
+      pre_time_to_reconnect = millis();
+      if(motor_driver.is_connected()){
+        motor_driver.set_torque(true);
+        set_connection_state_with_motors(true);
+        control_items.device_status = STATUS_RUNNING;
+        control_items.is_connect_motors = true;
+        DEBUG_PRINTLN("Motors reconnected");
+      }
+    }
+  }
+
+  /* For controlling DYNAMIXEL motors (Wheels) */
   if (millis()-pre_time_to_control_motor >= INTERVAL_MS_TO_CONTROL_MOTOR)
   {
     pre_time_to_control_motor = millis();
@@ -474,9 +500,13 @@ void update_battery_status(uint32_t interval_ms)
     bat_voltage = sensors.checkVoltage();
     control_items.bat_voltage_x100 = (uint32_t)(bat_voltage*100);
 
-    if(bat_voltage >= 3.5*3){
-      bat_percent = map_float(bat_voltage, 3.5*3, 4.1*3, 0.0, 100.0);
+    // 12V lithium battery: 13.6V = 100%, 12.9V = 20%, ~12.7V = 0%
+    if(bat_voltage >= 12.7){
+      bat_percent = map_float(bat_voltage, 12.7, 13.6, 0.0, 100.0);
+      bat_percent = constrain(bat_percent, 0.0f, 100.0f);
       control_items.bat_percent_x100 = (uint32_t)(bat_percent*100);
+    } else if(bat_voltage > 5.0) {
+      control_items.bat_percent_x100 = 0;
     }
   }
 }
@@ -573,7 +603,16 @@ static void dxl_slave_write_callback_func(uint16_t item_addr, uint8_t &dxl_err_c
 
     case ADDR_CMD_VEL_ANGULAR_Z:
       goal_velocity_from_cmd[VelocityType::ANGULAR] = constrain((float)(control_items.cmd_vel_angular[2]*0.01f), min_angular_velocity, max_angular_velocity);
-      break;            
+      break;
+
+    case ADDR_PROFILE_ACC_FL:
+      if(get_connection_state_with_motors() == true)
+        motor_driver.write_profile_acceleration(
+          control_items.profile_acceleration[MortorLocation::FL],
+          control_items.profile_acceleration[MortorLocation::FR],
+          control_items.profile_acceleration[MortorLocation::RL],
+          control_items.profile_acceleration[MortorLocation::RR]);
+      break;
 
   }
 }

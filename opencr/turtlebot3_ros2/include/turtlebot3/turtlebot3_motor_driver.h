@@ -60,14 +60,20 @@ class Turtlebot3MotorDriver
 
   bool control_motors(const float wheel_separation,const float wheel_radius, float linear_value_x, float angular_value);
 
+  bool configure_current_limit(uint16_t limit_value);
+  bool read_hardware_error_status(uint8_t &fl_err, uint8_t &fr_err, uint8_t &rl_err, uint8_t &rr_err);
+  bool check_and_recover_motors();
+
   Dynamixel2Arduino& getDxl();
-  
+
  private:
   uint8_t fl_wheel_id_;
   uint8_t fr_wheel_id_;
   uint8_t rl_wheel_id_;
   uint8_t rr_wheel_id_;
   bool torque_;
+  uint16_t current_limit_;
+  uint8_t hw_error_status_[4] = {0, 0, 0, 0};
 };
 
 #endif // TURTLEBOT3_MOTOR_DRIVER_H_
